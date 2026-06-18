@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Emotion Detector powered by IBM Watson NLP — analyze text and detect emotions like joy, anger, sadness, fear, and disgust." />
+  <title>Emotion Detector</title>
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-deep:     #0d0f1a;
+      --bg-card:     #161929;
+      --bg-input:    #1e2235;
+      --border:      #2b3055;
+      --accent:      #6c63ff;
+      --accent-glow: rgba(108, 99, 255, 0.35);
+      --text-main:   #e8eaf6;
+      --text-muted:  #7b82b0;
+      --joy:         #ffd166;
+      --anger:       #ef476f;
+      --sadness:     #118ab2;
+      --fear:        #9b59b6;
+      --disgust:     #06d6a0;
+      --radius:      14px;
+      --transition:  0.25s ease;
+    }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg-deep);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 40px 20px 60px;
+    }
+
+    /* ── Header ───────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    header h1 {
+      font-size: clamp(2rem, 5vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, #a78bfa 0%, #6c63ff 50%, #38bdf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 8px;
+    }
+
+    header p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 480px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+
+    /* ── Card ─────────────────────────────────────────────────────── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 36px 32px;
+      width: 100%;
+      max-width: 640px;
+      box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 130px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-main);
+      font-size: 1rem;
+      line-height: 1.6;
+      padding: 14px 16px;
+      resize: vertical;
+      transition: border-color var(--transition), box-shadow var(--transition);
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    textarea::placeholder { color: var(--text-muted); }
+
+    /* ── Button ───────────────────────────────────────────────────── */
+    .btn-analyze {
+      margin-top: 18px;
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      background: linear-gradient(135deg, #6c63ff, #38bdf8);
+      color: #fff;
+      transition: opacity var(--transition), transform var(--transition), box-shadow var(--transition);
+      box-shadow: 0 4px 20px var(--accent-glow);
+    }
+
+    .btn-analyze:hover  { opacity: 0.9; transform: translateY(-1px); box-shadow: 0 6px 28px var(--accent-glow); }
+    .btn-analyze:active { transform: translateY(0); opacity: 1; }
+    .btn-analyze:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+    /* ── Loading spinner ──────────────────────────────────────────── */
+    .spinner {
+      display: none;
+      width: 22px;
+      height: 22px;
+      border: 3px solid rgba(255,255,255,0.25);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result panel ─────────────────────────────────────────────── */
+    #result-section {
+      margin-top: 28px;
+      display: none;
+    }
+
+    #result-section .section-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    /* Error message */
+    .error-msg {
+      background: rgba(239, 71, 111, 0.12);
+      border: 1px solid var(--anger);
+      border-radius: var(--radius);
+      color: #ff6b8a;
+      padding: 14px 18px;
+      font-size: 0.95rem;
+      font-weight: 500;
+    }
+
+    /* Emotion bars */
+    .emotions-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .emotion-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .emotion-label {
+      width: 72px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-transform: capitalize;
+      flex-shrink: 0;
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 10px;
+      background: var(--bg-input);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0;
+      transition: width 0.7s cubic-bezier(0.23, 1, 0.32, 1);
+    }
+
+    .bar-fill.joy     { background: var(--joy); }
+    .bar-fill.anger   { background: var(--anger); }
+    .bar-fill.sadness { background: var(--sadness); }
+    .bar-fill.fear    { background: var(--fear); }
+    .bar-fill.disgust { background: var(--disgust); }
+
+    .emotion-score {
+      width: 48px;
+      text-align: right;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    /* Dominant emotion badge */
+    .dominant-badge {
+      margin-top: 20px;
+      padding: 14px 20px;
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, rgba(108, 99, 255, 0.18), rgba(56, 189, 248, 0.12));
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dominant-badge .badge-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+    }
+
+    .dominant-badge .badge-value {
+      font-size: 1.25rem;
+      font-weight: 800;
+      text-transform: capitalize;
+      background: linear-gradient(135deg, #a78bfa, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Raw response */
+    .raw-response {
+      margin-top: 16px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      word-break: break-word;
+    }
+
+    /* ── Footer ───────────────────────────────────────────────────── */
+    footer {
+      margin-top: 48px;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      text-align: center;
+      opacity: 0.7;
+    }
+
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Emotion Detector</h1>
+    <p>Powered by IBM Watson NLP &mdash; enter any text to analyze emotions in real time.</p>
+  </header>
+
+  <main>
+    <div class="card" role="main">
+
+      <label for="text-input">Enter your text</label>
+      <textarea
+        id="text-input"
+        name="textToAnalyze"
+        placeholder="e.g. I am really glad this happened today!"
+        aria-label="Text to analyze for emotions"
+      ></textarea>
+
+      <button
+        id="analyze-btn"
+        class="btn-analyze"
+        type="button"
+        onclick="analyzeEmotion()"
+        aria-label="Analyze emotion"
+      >
+        <span id="btn-label">⚡ Analyze Emotion</span>
+        <div class="spinner" id="btn-spinner" aria-hidden="true"></div>
+      </button>
+
+      <!-- Result section -->
+      <section id="result-section" aria-live="polite">
+        <p class="section-label">Analysis Result</p>
+        <div id="result-content"></div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer>
+    IBM Skills Network &mdash; Emotion Detector Final Project &bull;
+    Built with <a href="https://flask.palletsprojects.com/" target="_blank" rel="noopener noreferrer">Flask</a> &amp; Watson NLP
+  </footer>
+
+  <script>
+    const EMOTION_COLORS = {
+      joy:     "#ffd166",
+      anger:   "#ef476f",
+      sadness: "#118ab2",
+      fear:    "#9b59b6",
+      disgust: "#06d6a0"
+    };
+
+    const EMOTION_EMOJIS = {
+      joy: "😊", anger: "😠", sadness: "😢", fear: "😨", disgust: "🤢"
+    };
+
+    async function analyzeEmotion() {
+      const textInput = document.getElementById("text-input");
+      const analyzeBtn = document.getElementById("analyze-btn");
+      const btnLabel = document.getElementById("btn-label");
+      const btnSpinner = document.getElementById("btn-spinner");
+      const resultSection = document.getElementById("result-section");
+      const resultContent = document.getElementById("result-content");
+
+      const text = textInput.value.trim();
+
+      // Show loading state
+      analyzeBtn.disabled = true;
+      btnLabel.style.display = "none";
+      btnSpinner.style.display = "block";
+      resultSection.style.display = "none";
+
+      try {
+        const encodedText = encodeURIComponent(text);
+        const response = await fetch(`/emotionDetector?textToAnalyze=${encodedText}`);
+        const rawText = await response.text();
+
+        resultSection.style.display = "block";
+
+        if (rawText === "Invalid text! Please try again!") {
+          resultContent.innerHTML = `<div class="error-msg">⚠️ ${rawText}</div>`;
+        } else {
+          resultContent.innerHTML = buildResultHTML(rawText);
+          // Animate bars after brief delay
+          setTimeout(() => animateBars(), 50);
+        }
+
+      } catch (err) {
+        resultSection.style.display = "block";
+        resultContent.innerHTML = `<div class="error-msg">⚠️ Network error. Please check your connection and try again.</div>`;
+      } finally {
+        analyzeBtn.disabled = false;
+        btnLabel.style.display = "block";
+        btnSpinner.style.display = "none";
+      }
+    }
+
+    function parseEmotions(rawText) {
+      const emotions = {};
+      const regex = /'(\w+)':\s*([\d.]+)/g;
+      let match;
+      while ((match = regex.exec(rawText)) !== null) {
+        emotions[match[1]] = parseFloat(match[2]);
+      }
+
+      const domMatch = rawText.match(/dominant emotion is (\w+)/);
+      const dominant = domMatch ? domMatch[1] : null;
+      return { emotions, dominant };
+    }
+
+    function buildResultHTML(rawText) {
+      const { emotions, dominant } = parseEmotions(rawText);
+      const emotionOrder = ["joy", "anger", "sadness", "fear", "disgust"];
+
+      let barsHTML = '<div class="emotions-grid">';
+      for (const key of emotionOrder) {
+        if (key in emotions) {
+          const score = emotions[key];
+          const pct = (score * 100).toFixed(1);
+          const colorClass = key;
+          barsHTML += `
+            <div class="emotion-row">
+              <span class="emotion-label">${EMOTION_EMOJIS[key] || ""} ${key}</span>
+              <div class="bar-track">
+                <div class="bar-fill ${colorClass}" data-pct="${pct}" style="width:0"></div>
+              </div>
+              <span class="emotion-score">${(score).toFixed(3)}</span>
+            </div>`;
+        }
+      }
+      barsHTML += "</div>";
+
+      const dominantHTML = dominant ? `
+        <div class="dominant-badge">
+          <div>
+            <div class="badge-label">Dominant Emotion</div>
+            <div class="badge-value">${EMOTION_EMOJIS[dominant] || ""} ${dominant}</div>
+          </div>
+        </div>` : "";
+
+      const rawHTML = `<div class="raw-response">${escapeHtml(rawText)}</div>`;
+
+      return barsHTML + dominantHTML + rawHTML;
+    }
+
+    function animateBars() {
+      document.querySelectorAll(".bar-fill[data-pct]").forEach(bar => {
+        const pct = parseFloat(bar.getAttribute("data-pct"));
+        bar.style.width = pct + "%";
+      });
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Allow Enter key (Ctrl+Enter or Cmd+Enter) to trigger analysis
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("text-input").addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          analyzeEmotion();
+        }
+      });
+    });
+  </script>
+
+</body>
+</html>
